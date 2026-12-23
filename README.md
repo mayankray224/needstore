@@ -4,16 +4,23 @@ Know what each app will ask for, before you promise a launch date.
 
 Needstore helps a product manager plan an OAuth app launch. For each provider it shows what to keep ready, how long approval takes, what an AI agent can do, where a person must take over, and what can block you. Type an app outside the library and an agent researches it and writes a guide.
 
+## Try it
+
+Live site: https://needstore.vercel.app
+
 ## Run it
 
 Needs Node 20 or later. There are no packages to install.
 
-    ANTHROPIC_API_KEY=your-key npm start    # http://localhost:3000
+    GEMINI_API_KEY=your-key npm start    # http://localhost:3000
     npm test
 
-The four ready guides work without a key. Live research needs one.
+The four ready guides work without a key. Live research needs one of these:
 
-To deploy on Vercel, import the repository, add `ANTHROPIC_API_KEY` as an environment variable and deploy. `MODEL` is optional. Set a spending limit on the key, because anyone with the link can start research.
+- `GEMINI_API_KEY`: works on Google's free tier. One model searches and a second one writes the guide. Only the app name a visitor types is sent. Google may use free-tier content to improve its products.
+- `ANTHROPIC_API_KEY`: paid. Set a spending limit. `MODEL` is optional.
+
+To deploy on Vercel, import the repository, choose the preset "Other", add the key as an environment variable and deploy.
 
 ## Key decisions
 
@@ -43,7 +50,7 @@ The four guides were researched on 22 December 2026.
 | Notion only reviews Marketplace listings | Split Notion into two paths. A direct connection has no review. |
 | The LinkedIn Help page could not be opened by our tools, only read as a search excerpt | Listed under "What we could not confirm" |
 
-Live test on 23 December 2026: an app outside the library, Zoom, took about a minute. The guide split private apps from apps for outside customers. It said that Zoom publishes no review time and marked one team's 20-day report as third party. The label check lowered one claim.
+Live test on 23 December 2026, using Claude with web search: an app outside the library, Zoom, took about a minute. The guide split private apps from apps for outside customers. It said that Zoom publishes no review time and marked one team's 20-day report as third party. The label check lowered one claim.
 
 ## Limitations
 
