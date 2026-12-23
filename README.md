@@ -1,0 +1,63 @@
+# Needstore
+
+Know what each app will ask for, before you promise a launch date.
+
+Needstore helps a product manager plan an OAuth app launch. For each provider it shows what to keep ready, how long approval takes, what an AI agent can do, where a person must take over, and what can block you. Type an app outside the library and an agent researches it and writes a guide.
+
+## Run it
+
+Needs Node 20 or later. There are no packages to install.
+
+    ANTHROPIC_API_KEY=your-key npm start    # http://localhost:3000
+    npm test
+
+The four ready guides work without a key. Live research needs one.
+
+To deploy on Vercel, import the repository, add `ANTHROPIC_API_KEY` as an environment variable and deploy. `MODEL` is optional. Set a spending limit on the key, because anyone with the link can start research.
+
+## Key decisions
+
+1. **The user is a PM planning a launch.** Developers can find setup steps. The PM is the one who promises a date without knowing the wait.
+2. **"What to keep ready" and "time to launch" come first.** They are the two things a PM can act on today.
+3. **Every guide starts with "what access do you need?"** The wait depends on access, not only on the app. Sending through Gmail is estimated at about 10 to 13 business days. Reading Gmail is 6 weeks, plus a security assessment. A smaller first release can save a launch.
+4. **Fill it once.** This comes from my work with e-way bills, where the same details are typed again and again. Details entered once fill the answers and tick the checklist in every guide.
+5. **Track the wait.** This comes from chasing pending approvals on GeM bids and tickets. The tracker shows days waited, a follow-up date and a ready message.
+6. **An unknown stays unknown.** If a provider publishes no review time, Needstore refuses to calculate an apply-by date.
+
+## How the agent works
+
+1. The app name goes to a model with web search, with instructions to prefer the provider's own documents.
+2. It returns a structured guide where every claim carries a label and a source.
+3. Code checks the labels (`GP_CHECK` in `prompt.js`). If a cited link was not in the search results, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
+
+The agent does not log in, submit forms or handle secrets. Those steps are marked "You do this".
+
+## What was checked
+
+The four guides were researched on 22 December 2026.
+
+| Finding | What we did |
+|---|---|
+| Meta's walkthrough says a decision comes within a week. A December 2026 third-party guide reports up to 20 business days, plus up to 14 for business verification. | Show both and plan for the longer one |
+| LinkedIn's review page gives no time for either tier | Show "No published time" and give no apply-by date |
+| Notion only reviews Marketplace listings | Split Notion into two paths. A direct connection has no review. |
+| The LinkedIn Help page could not be opened by our tools, only read as a search excerpt | Listed under "What we could not confirm" |
+
+Live test on 23 December 2026: an app outside the library, Zoom, took about a minute. The guide split private apps from apps for outside customers. It said that Zoom publishes no review time and marked one team's 20-day report as third party. The label check lowered one claim.
+
+## Limitations
+
+- No setup has been completed end to end. The guides come from documents, not from finished approvals.
+- Work hours are estimates. Apply-by dates assume 6 focused hours a day.
+- Business days are Monday to Friday. Public holidays are not removed.
+- The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says.
+- `officialDomains` is named by the model, so a wrong domain could pass as official.
+- A shared link carries the whole guide inside it. Someone could edit one, so generated guides always say that nobody has reviewed them.
+- Rate limiting is basic and kept in memory. It is for a demo, not production.
+- Details and tracker entries stay in one browser and do not sync.
+
+## Next
+
+Complete one real setup and mark those steps "Tested", re-check guides on a schedule, and grow the library to 100 apps using the same generator with human review.
+
+Built with AI coding tools. The product decisions above are mine.

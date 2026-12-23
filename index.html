@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Needstore launch guides</title>
+<meta name="claude:search" content="A planning tool for product managers who need to connect their product to another app. It shows what to keep ready, how long approval takes, form answers to reuse, and a tracker for pending approvals. White page with colourful waves, bright app badges and tables. Also called an OAuth app approval guide.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#2b1a2f;--soft:#6a5669;--panel:#fff5ea;--line:#ecdcd8;--hot:#c4205a;--ai:#0a7566;--bar:#ffb02e;--long:#ff6b5e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,6vw,50px)}h2{font-size:26px}h3{font-size:18px;line-height:1.3}p{margin:0;max-width:68ch}a{color:inherit}
+.in{max-width:1080px;margin:auto;padding-inline:max(16px,4vw)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:500}
+button.go{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}
+input,select,textarea{width:100%;min-height:44px;font-size:16px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.small{font-size:14px;color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:#fff}
+.hero::after,main::after{content:"";display:block;height:120px;width:calc(100% + 600px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='120' viewBox='0 0 600 120'%3E%3Cpath d='M-600 42 C-490 8 -410 8 -300 42 C-190 76 -110 76 0 42 C110 8 190 8 300 42 C410 76 490 76 600 42 C710 8 790 8 900 42 C1010 76 1090 76 1200 42 C1310 8 1390 8 1500 42 C1610 76 1690 76 1800 42' fill='none' stroke='%23ffd23f' stroke-width='20'/%3E%3Cpath d='M-690 58 C-580 20 -500 20 -390 58 C-280 96 -200 96 -90 58 C20 20 100 20 210 58 C320 96 400 96 510 58 C620 20 700 20 810 58 C920 96 1000 96 1110 58 C1220 20 1300 20 1410 58 C1520 96 1600 96 1710 58' fill='none' stroke='%23ff8a5c' stroke-width='16'/%3E%3Cpath d='M-790 68 C-680 38 -600 38 -490 68 C-380 98 -300 98 -190 68 C-80 38 0 38 110 68 C220 98 300 98 410 68 C520 38 600 38 710 68 C820 98 900 98 1010 68 C1120 38 1200 38 1310 68 C1420 98 1500 98 1610 68' fill='none' stroke='%23f0569a' stroke-width='14'/%3E%3Cpath d='M-880 78 C-770 44 -690 44 -580 78 C-470 112 -390 112 -280 78 C-170 44 -90 44 20 78 C130 112 210 112 320 78 C430 44 510 44 620 78 C730 112 810 112 920 78 C1030 44 1110 44 1220 78 C1330 112 1410 112 1520 78' fill='none' stroke='%238f5bd8' stroke-width='10'/%3E%3Cpath d='M-990 84 C-880 58 -800 58 -690 84 C-580 110 -500 110 -390 84 C-280 58 -200 58 -90 84 C20 110 100 110 210 84 C320 58 400 58 510 84 C620 110 700 110 810 84 C920 58 1000 58 1110 84 C1220 110 1300 110 1410 84' fill='none' stroke='%2321b8a0' stroke-width='13'/%3E%3C/svg%3E") repeat-x;animation:drift 26s linear infinite}
+main::after{margin-top:56px;animation-direction:reverse}main{overflow:hidden}
+@keyframes drift{to{transform:translateX(-600px)}}
+.lg{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px 14px 14px 4px;font:700 23px/1 "Red Hat Display",system-ui;color:#2b1a2f}
+@media(max-width:480px){nav{gap:4px 13px!important}nav a{font-size:15px}nav a.logo{font-size:18px!important;gap:6px!important}.logo svg{width:26px!important;height:26px!important}}
+.nm{display:flex;align-items:center;gap:12px}h1 .lg{width:64px;height:64px;font-size:34px;border-radius:20px 20px 20px 6px}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding-block:10px}
+nav a{color:var(--ink);text-decoration:none;min-height:44px;display:flex;align-items:center;font-weight:500}
+nav a.logo{font:700 20px "Red Hat Display",system-ui;margin-right:auto;gap:9px}.logo svg{width:32px;height:32px}
+nav a[aria-current]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+
+.hero{padding-top:16px;overflow:hidden}.hero .in{margin-bottom:18px}
+.hero p{margin-top:12px;color:var(--soft)}
+#find{display:flex;gap:8px;margin-top:22px;max-width:620px}#find input{flex:1;border:2px solid var(--ink)}
+@media(max-width:480px){#find{flex-direction:column}#find input{flex:none}}
+.sec{padding-top:30px}.sec>h2+p{margin-top:8px}
+.waits{display:grid;gap:26px;margin-top:22px}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);gap:4px 20px;border-top:1px solid var(--line);padding-top:16px}
+.app h3 a{text-underline-offset:4px}
+.lane{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:4px 14px;align-items:center;margin-bottom:10px}
+.trk{display:flex;align-items:center;gap:10px}.trk i{display:block;height:20px;background:var(--bar);flex:none;max-width:52%}.trk i{border-radius:0 10px 10px 0}.trk i.top{background:var(--long)}.trk i.open{background:repeating-linear-gradient(115deg,var(--soft) 0 4px,transparent 4px 9px);width:26%}
+.trk b{font-size:15px}
+@media(max-width:640px){.app,.lane{grid-template-columns:minmax(0,1fr)}}
+.paths{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.paths button{border:2px solid var(--line);text-align:left}.paths button[aria-pressed=true]{background:#ffe27a;border-color:#ffe27a;font-weight:700}
+ul,ol{margin:14px 0 0;padding:0;list-style:none}
+.ready li{border-top:1px solid var(--line)}.ready label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:12px 0;cursor:pointer}.ready input{width:22px;height:22px;min-height:0;margin:2px 0 0;accent-color:var(--hot)}
+.ev{font-size:13px;color:var(--soft);white-space:nowrap}.ev.unverified,.ev.thirdparty{color:var(--hot);font-weight:700}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.big{font:700 34px/1.1 "Red Hat Display",system-ui;margin:4px 0 6px}
+table{width:100%;border-collapse:collapse;margin-top:14px;table-layout:fixed;line-height:1.4}th{text-align:left;background:var(--panel);font-size:14px}th,td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+th:first-child{width:28%}th:nth-child(2){width:28%}.st th:first-child{width:42%}.st th:nth-child(2){width:64px}.bl th{width:50%!important}
+@media(max-width:560px){table{font-size:14px}th,td{padding:9px 7px}th:first-child{width:25%}.st th:first-child{width:43%}.st th:nth-child(2){width:46px}}
+.who{font-weight:700}.who.you{color:var(--hot)}.who.agent{color:var(--ai)}
+details{display:inline}details[open]{display:block;margin-top:4px}summary{cursor:pointer;display:inline-block;text-decoration:underline;text-underline-offset:3px;font-size:14px;padding:2px 0}
+.when{background:var(--panel);padding:16px;border-radius:8px;margin-top:18px}.when input{max-width:260px;display:block;margin:6px 0 10px}
+mark{background:none;color:var(--hot);font-style:italic}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+form.d{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px 28px;margin-top:22px}form.d label{font-weight:500}form.d .w{grid-column:1/-1}form.d .chk{display:flex;gap:12px;align-items:center}form.d .chk input{width:22px;min-height:0;height:22px}
+.card{border-top:5px solid var(--bar);background:var(--panel);padding:18px;margin-top:18px;border-radius:0 0 8px 8px}.card.late{border-color:var(--hot)}
+.card .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.note{background:var(--panel);padding:16px;border-radius:8px;margin-top:20px}
+#toast{position:fixed;left:50%;bottom:20px;translate:-50%;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;max-width:90vw}#toast:empty{display:none}
+table{border:1px solid var(--line)}th+th,td+td{border-left:1px solid var(--line)}td label{cursor:pointer;display:block}td input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;display:block;accent-color:var(--hot)}td button{padding:6px 8px;width:100%}
+table.rd th:first-child{width:70px}table.rd th:nth-child(2){width:auto}table.rd th:last-child{width:126px}table.an th:nth-child(2){width:auto}table.an th:last-child{width:92px}table.un th:first-child{width:56px}table.un th:nth-child(2){width:auto}
+@media(max-width:560px){table.rd th:first-child{width:62px}table.st th:nth-child(2){width:52px}table.an th:first-child{width:32%}table.rd th:last-child{width:98px}table.an th:last-child{width:70px}table.un th:first-child{width:42px}}
+</style>
+<header><nav class="in" aria-label="Main"><a class="logo" href="#home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11h26l-2.500 16a3 3 0 0 1-3 2.500h-15a3 3 0 0 1-3-2.500z" fill="#ffb02e"/><path d="M10 11V9a6 6 0 0 1 12 0v2" fill="none" stroke="#2b1a2f" stroke-width="2.600"/><path d="M9.500 19.500l4.500 4.500 8.500-8.500" fill="none" stroke="#c4205a" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>Needstore</a><a href="#home">Apps</a><a href="#details">My details</a><a href="#tracker">Tracker</a></nav></header>
+<main id="view"><div class="hero"><div class="in"><h1>Know what each app will ask for, before you promise a launch date</h1></div></div></main>
+<div id="toast" role="status"></div>
+<script src="guides.js"></script><script src="prompt.js"></script><script src="app.js"></script>
+</body></html>
