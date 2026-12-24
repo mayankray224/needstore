@@ -1,6 +1,7 @@
 // POST { app: "Slack" } -> a checked guide. Needs GEMINI_API_KEY (free tier works) or ANTHROPIC_API_KEY.
 // Keys never reach the browser.
 import "../prompt.js";
+import { lookup } from "node:dns/promises";
 export const config = { maxDuration: 300 };
 const hits = new Map();
 
@@ -28,39 +29,60 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
   return globalThis.GP_CHECK(globalThis.GP_PARSE(text), urls, today || new Date().toISOString().slice(0, 10));
 }
 
-// Free route, in two steps. Google's free tier allows Search only on gemini-2.5-flash-lite, so that model
-// collects notes with sources, and a stronger free model turns the notes into a guide.
-export async function generateGemini(app, { key, searchModel = "gemini-2.5-flash-lite", writeModel = "gemini-3.8-flash", fetchFn = fetch, today } = {}) {
-  const call = async (model, prompt, extra) => {
-    const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], ...extra })
-    });
-    if (!r.ok) { console.error("Gemini", model, r.status, (await r.text()).slice(0, 300)); const e = new Error(r.status === 429 ? "The free research limit is reached for now. Please try again later." : "The research agent is unavailable right now. Please try again in a minute."); e.status = r.status; throw e; }
-    const c = (await r.json()).candidates?.[0];
-    return { text: (c?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join(""), meta: c?.groundingMetadata || {} };
+// Free route. The model names the provider's likely documentation pages, this code opens and reads them,
+// and the model writes the guide only from what was read. A page that did not load can never be a source.
+const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
+const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? (i < 3 ? 3 : 1) : 0), 0);
+const isPrivate = (ip) => /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^(22[4-9]|2[3-5]\d)\./.test(ip) || (ip.includes(":") && !/^[23]/.test(ip));
+
+async function openPage(url, fetchFn, lookupFn) {
+  let u = new URL(url);
+  for (let hop = 0; hop < 4; hop++) { // check every redirect too, so a page can only lead to the public web
+    if (u.protocol !== "https:" || u.port || u.username || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname)) return null;
+    const ips = await lookupFn(u.hostname, { all: true });
+    if (!ips.length || ips.some((i) => isPrivate(i.address))) return null;
+    const r = await fetchFn(u.href, { redirect: "manual", signal: AbortSignal.timeout(9000), headers: { "user-agent": "Needstore/1.0 (+https://github.com/mayankray224/needstore)", accept: "text/html,text/markdown,text/plain" } });
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { u = new URL(r.headers.get("location"), u); continue; }
+    if (!r.ok || !/text\/(html|markdown|plain)/.test(r.headers.get("content-type") || "")) return null;
+    const html = (await r.text()).slice(0, 2e6);
+    const clean = (t) => t.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, " ");
+    const plain = (t) => t.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&(#39|#x27|rsquo|apos);/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+    const body = clean(html), main = /<(main|article)\b[\s\S]*<\/\1>/i.exec(body)?.[0], text = plain(main && plain(main).length > 600 ? main : body);
+    const site = u.hostname.split(".").slice(-2).join("."), links = [];
+    for (const m of body.matchAll(/<a\b[^>]*href=["']([^"'#]+)[^>]*>([\s\S]*?)<\/a>/gi)) {
+      try { const l = new URL(m[1].replace(/&amp;/g, "&"), u); l.hash = ""; if (l.protocol === "https:" && (l.hostname === site || l.hostname.endsWith("." + site))) links.push({ url: l.href, s: score(l.pathname.replace(/[-_/]/g, " ") + " " + plain(m[2])) }); } catch {}
+    }
+    return text.length < 400 ? { url: u.href, thin: true, links } : { url: u.href, title: plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || u.hostname).slice(0, 120), text, links };
+  }
+  return null;
+}
+
+export async function generateGemini(app, { key, models = MODELS, fetchFn = fetch, lookupFn = lookup, today } = {}) {
+  const ask = async (prompt) => {
+    let last;
+    for (const model of models) {
+      const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+      });
+      if (r.ok) { const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join(""); if (t) return globalThis.GP_PARSE(t); continue; }
+      last = r.status; console.error("Gemini", model, r.status, (await r.text()).slice(0, 400)); // busy, over its limit or retired: try the next model
+    }
+    throw new Error(last === 429 ? "The free research limit is reached for now. Please try again later." : "The research agent is unavailable right now. Please try again in a minute.");
   };
-  const found = await call(searchModel, globalThis.GP_RESEARCH(app), { tools: [{ google_search: {} }] });
-  // Google returns redirect links. Read where each one points, without opening the target page.
-  const chunks = found.meta.groundingChunks || [];
-  const urls = await Promise.all(chunks.map(async (c) => {
-    const u = c.web?.uri || "";
-    try {
-      if (new URL(u).host !== "vertexaisearch.cloud.google.com") return u;
-      return (await fetchFn(u, { redirect: "manual", signal: AbortSignal.timeout(6000) })).headers.get("location") || "";
-    } catch { return ""; }
-  }));
-  if (!urls.some(Boolean)) throw new Error("The agent found no sources for this app, so it did not write a guide.");
-  const cited = (found.meta.groundingSupports || []).map((s) => `- ${s.segment?.text || ""} [sources ${(s.groundingChunkIndices || []).filter((i) => urls[i]).map((i) => i + 1).join(", ") || "none"}]`).join("\n");
-  const notes = `${found.text}\n\nSTATEMENTS WITH SOURCES\n${cited}\n\nNUMBERED SOURCES\n${urls.map((u, i) => (u ? `${i + 1}. ${chunks[i].web?.title || ""} ${u}` : "")).filter(Boolean).join("\n")}`;
-  const json = { generationConfig: { responseMimeType: "application/json" } }, prompt = globalThis.GP_PROMPT(app, notes);
-  let out;
-  try { out = await call(writeModel, prompt, json); }
-  catch (e) { out = await call(searchModel, prompt, json); } // the stronger model is busy or over its limit
-  const guide = globalThis.GP_CHECK(globalThis.GP_PARSE(out.text), urls.filter(Boolean), today || new Date().toISOString().slice(0, 10));
-  const chips = found.meta.searchEntryPoint?.renderedContent; // Google asks apps to show these search suggestions
-  if (typeof chips === "string" && chips.length < 30000) guide.suggest = chips;
-  return guide;
+  const plan = await ask(globalThis.GP_PAGES(app));
+  if (plan.error) throw new Error(String(plan.error).slice(0, 200));
+  const seen = new Set(), pages = [], links = new Map();
+  const read = async (list) => { for (const p of await Promise.all(list.filter((u) => typeof u === "string" && !seen.has(u) && seen.add(u)).map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) { seen.add(p.url); if (!p.thin && !pages.some((x) => x.url === p.url)) pages.push(p); for (const l of p.links) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0)); } };
+  const best = (n) => [...links].filter(([u]) => !seen.has(u)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([u]) => u);
+  await read((plan.urls || []).slice(0, 12));
+  await read(best(8));
+  await read(best(4));
+  if (!pages.length) throw new Error("Needstore could not open this provider's documentation, so it did not write a guide. Try the app's website address.");
+  const top = pages.sort((a, b) => score(b.url + " " + b.title) - score(a.url + " " + a.title)).slice(0, 12);
+  const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 14000)}`).join("\n\n");
+  return globalThis.GP_CHECK(await ask(globalThis.GP_PROMPT(app, notes)), top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
 
 export default async function handler(req, res) {
