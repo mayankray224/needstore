@@ -64,16 +64,20 @@ async function openPage(url, fetchFn, lookupFn) {
 }
 // A documentation site's own index (llms.txt or sitemap.xml) lists its real pages, so nothing has to be guessed.
 async function siteIndex(host, fetchFn, lookupFn) {
-  const out = [], get = (u) => open(u, /text|xml/, fetchFn, lookupFn).catch(() => null);
-  const [llms, map] = await Promise.all([get(`https://${host}/llms.txt`), get(`https://${host}/sitemap.xml`)]);
-  if (llms && !/^\s*</.test(llms.body)) for (const m of llms.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)) link(m[2], m[1], llms.u, out);
+  const out = [], get = (u) => open(u, /text|xml/, fetchFn, lookupFn).catch(() => null), docs = /^(docs?|dev|developers?|api|learn|support|help|marketplace)\b/.test(host);
+  const list = (f, into) => { if (f && !/^\s*</.test(f.body)) for (const m of f.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)(.*)/g)) link(m[2], m[1] + (/llms\.txt$/.test(m[2]) ? " " + m[3] : ""), f.u, into); };
+  const [llms, map] = await Promise.all([get(`https://${host}/llms.txt`), docs ? get(`https://${host}/sitemap.xml`) : null]);
+  const top = []; list(llms, top);
+  // Large sites split the index: the first file only points to more llms.txt files. Open the most relevant ones.
+  const more = top.filter((l) => /\/llms\.txt$/.test(l.url) && l.s > 0).sort((a, b) => b.s - a.s).slice(0, 6);
+  out.push(...top); for (const f of await Promise.all(more.map((l) => get(l.url)))) list(f, out);
   if (map) {
     const locs = (b) => [...b.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1]);
     let all = locs(map.body);
     if (/<sitemapindex/i.test(map.body)) all = (await Promise.all(all.filter((u) => !/blog|news|product|help|customer/i.test(u)).slice(0, 4).map(get))).flatMap((x) => (x ? locs(x.body) : []));
     for (const u of all) link(u, "", map.u, out);
   }
-  return out;
+  return out.filter((l) => !/\/llms[^/]*\.txt$|\.(json|ya?ml|xml|pdf|zip)$/.test(l.url));
 }
 
 export async function generateGemini(app, { key, models = MODELS, fetchFn = fetch, lookupFn = lookup, today, pause = 4000, budget = 280e3 } = {}) {
@@ -106,10 +110,15 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   const seen = new Set(), pages = [], links = new Map();
   const read = async (list) => { for (const p of await Promise.all(list.filter((u) => typeof u === "string" && !seen.has(u) && seen.add(u)).map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) { seen.add(p.url); if (!p.thin && !pages.some((x) => x.url === p.url)) pages.push(p); for (const l of p.links) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0)); } };
   const best = (n) => [...links].filter(([u]) => !seen.has(u)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([u]) => u);
-  const first = (plan.urls || []).filter((u) => /^https:\/\//.test(u)).slice(0, 12), hosts = [...new Set(first.map((u) => { try { return new URL(u).hostname; } catch { return ""; } }).filter((h) => /doc|dev|api|support|help|learn|marketplace/.test(h)))].slice(0, 4);
+  const first = (plan.urls || []).filter((u) => /^https:\/\//.test(u)).slice(0, 12);
+  const named = first.map((u) => { try { return new URL(u).hostname; } catch { return ""; } }).filter(Boolean);
+  // Remembered links go out of date, so the usual homes of developer documentation are tried as well.
+  const typed = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:\/|$)/i.exec(app)?.[1].toLowerCase();
+  const sites = [...new Set([typed, plan.site, ...named].filter((h) => typeof h === "string" && h.includes(".")).map((h) => siteOf(h.replace(/^https?:\/\/|\/.*$/g, ""))))].slice(0, 2);
+  const hosts = [...new Set([...sites.flatMap((s) => ["developers." + s, "developer." + s, "docs." + s, s]), ...named.filter((h) => /doc|dev|api|support|help|learn|marketplace/.test(h))])].slice(0, 12);
   const [index] = await Promise.all([Promise.all(hosts.map((h) => siteIndex(h, fetchFn, lookupFn).catch(() => []))), read(first)]);
   for (const l of index.flat()) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0));
-  log("index links", index.flat().length, "useful", links.size);
+  log("asked", first.join(" ").slice(0, 900)); log("index", hosts.map((h, i) => h + ":" + index[i].length).join(" "), "useful", links.size);
   await read(best(10));
   await read(best(6));
   log("read", pages.length, "pages", pages.map((p) => p.url).join(" ").slice(0, 1500));
