@@ -16,6 +16,7 @@ Rules:
 - If sources disagree, say so in waitNote. Put anything you could not confirm in unknown.
 - who is "agent" if an AI agent could do or draft the step, "you" if a person must log in, decide, sign or submit.
 - field links a checklist item to saved details. Allowed: product, company, site, privacy, email, redirect, video, logo, why.
+- answers are 1 to 3 texts the reader pastes into the provider's own form, such as the app description or the reason for a permission. Label each with that form field. Never answer research questions there.
 - In answers, tpl may use {product} {company} {site} {privacy} {email} {what} {why} {video}. {what} is a sentence that follows the product name. {why} is a clause that follows "so that". Always write {product} {what} together. {what} and {why} end the sentence with their own full stop, so put nothing after them in that sentence.
 - Use short, plain, complete sentences. The reader scans points and tables, so give only what matters. ready.text, steps.text and blockers.problem: at most 12 words. detail, fix and waitNote: put the most useful remark in the first sentence, at most 15 words, and add a second sentence only if it changes what the reader does. summary, plain and each unknown: one sentence, at most 20 words. No em dashes. 4 to 7 ready items, 4 to 7 steps, 2 to 4 blockers.
 - If this is not a real app, or it has no OAuth, return {"error":"short reason"}.
@@ -64,9 +65,16 @@ globalThis.GP_CHECK = (raw, foundUrls, today) => {
     }
     return src ? { ev: e, src } : { ev: e };
   };
+  // The calculator must use the longest published time, so a longer time in the note wins over the agent's number.
+  const longest = (days, note, e) => {
+    if (!days || e !== "official") return days;
+    const all = [...note.matchAll(/(\d+)\s*(business |working |calendar )?(day|week)s?\b/gi)].map((m) => m[3].toLowerCase() === "week" ? m[1] * 5 : /business|working/i.test(m[2] || "") ? +m[1] : Math.ceil(m[1] * 5 / 7));
+    return [days[0], Math.max(days[1], ...all.filter((n) => n <= 130))];
+  };
   const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && n >= 0) ? [Math.min(...v), Math.max(...v)] : null;
   const paths = arr(raw.paths).slice(0, 3).map((p, i) => ({ id: s(p.id, 20) || "p" + i, name: s(p.name, 120), plain: s(p.plain, 800),
     difficulty: ["Easy", "Medium", "Hard"].includes(p.difficulty) ? p.difficulty : "Medium", workHours: pair(p.workHours) || [2, 8], waitDays: pair(p.waitDays), waitNote: s(p.waitNote), customers: p.customers === true, ...ev(p) }));
+  for (const p of paths) if (p.waitDays?.[1]) p.waitDays = longest(p.waitDays, p.waitNote, p.ev);
   if (!paths.length) throw new Error("The agent could not find enough information about this app.");
   const ids = paths.map((p) => p.id);
   const only = (o) => { const x = arr(o.only).filter((i) => ids.includes(i)); return x.length ? { only: x } : {}; };
