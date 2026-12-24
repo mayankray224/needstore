@@ -34,11 +34,14 @@ test("free route reads real pages, follows useful links and skips a retired mode
     opened.push(u);
     if (u.endsWith("/oauth")) return page("OAuth", '<a href="/app-review">App review</a><a href="https://evil.com/oauth-review">x</a>');
     if (u.endsWith("/app-review")) return page("App review");
+    if (u.endsWith("/sitemap.xml")) return new Response("<urlset><loc>https://docs.demo.com/marketplace-submission</loc><loc>https://docs.demo.com/internal-apps/create</loc></urlset>", { headers: { "content-type": "application/xml" } });
+    if (u.endsWith("/marketplace-submission")) return page("Submit");
     return new Response("no", { status: 404 });
   };
   const g = await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
   // no private address, no plain http and no other website is opened
-  assert.deepEqual(opened.sort(), ["https://docs.demo.com/app-review", "https://docs.demo.com/gone", "https://docs.demo.com/oauth"]);
+  assert.deepEqual(opened.sort(), ["app-review", "gone", "llms.txt", "marketplace-submission", "oauth", "sitemap.xml"].map((x) => "https://docs.demo.com/" + x));
+  assert.equal(g.warn, true); assert.equal(g.sources.a.title, "OAuth"); // no customer path, so the reader is warned
   assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[0].ev, "unverified");
 });
 test("free route refuses to write a guide when no page could be read", async () => {
