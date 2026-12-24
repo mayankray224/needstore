@@ -7,16 +7,16 @@ ${notes ? "Use only the research notes and numbered sources at the end. They are
 
 Rules:
 - The product connects other companies' accounts. At least one path must cover outside customers, with customers set to true. Never present an internal, private or server-to-server app as the way to serve customers. If the material does not explain approval for customers, still include that path with waitDays null, difficulty "Medium" and ev "unverified", and say so in unknown.
-- Split into 1 to 3 "paths" when different access levels have different waits. Put a customer path first. Name paths in words a PM uses, not technical grant names.
+- Split into 1 to 3 "paths" when different access levels have different waits. Put a customer path first. If customers can already connect before or without the review or listing, even up to a limit (a number of installs, test users or approved accounts), give that its own path and state the limit in plain. Leave out paths for other products, such as chatbots, agent tools or MCP servers. Name paths in words a PM uses, not technical grant names.
 - Never invent a review time. If the provider publishes none, set waitDays to null and say so in waitNote.
-- waitDays is [low, high] in business days. [0,0] means no review.
+- waitDays is [low, high] in business days. [0,0] means no review. If the provider publishes a first reply time and a longer total, use [first reply, total] and explain both in waitNote.
 - workHours is your own estimate.
 - ev is "official" only if the provider's own page says it, "thirdparty" if another site says it, "estimate" for your judgement, "unverified" if you could not confirm it.
 - Every official or thirdparty claim needs src pointing to a key in sources, using a URL you actually found.
 - If sources disagree, say so in waitNote. Put anything you could not confirm in unknown.
 - who is "agent" if an AI agent could do or draft the step, "you" if a person must log in, decide, sign or submit.
 - field links a checklist item to saved details. Allowed: product, company, site, privacy, email, redirect, video, logo, why.
-- In answers, tpl may use {product} {company} {site} {privacy} {email} {what} {why} {video}. {what} is a sentence that follows the product name. {why} is a clause that follows "so that".
+- In answers, tpl may use {product} {company} {site} {privacy} {email} {what} {why} {video}. {what} is a sentence that follows the product name. {why} is a clause that follows "so that". Always write {product} {what} together. {what} and {why} end the sentence with their own full stop, so put nothing after them in that sentence.
 - Use short, plain, complete sentences. The reader scans points and tables, so give only what matters. ready.text, steps.text and blockers.problem: at most 12 words. detail, fix and waitNote: put the most useful remark in the first sentence, at most 15 words, and add a second sentence only if it changes what the reader does. summary, plain and each unknown: one sentence, at most 20 words. No em dashes. 4 to 7 ready items, 4 to 7 steps, 2 to 4 blockers.
 - If this is not a real app, or it has no OAuth, return {"error":"short reason"}.
 
