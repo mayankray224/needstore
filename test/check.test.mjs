@@ -18,19 +18,32 @@ test("long text is never cut in the middle of a sentence", () => {
   const g = GP_CHECK({ ...base, summary: long, unknown: [huge, "word ".repeat(400)] }, found, "2026-12-22");
   assert.equal(g.summary, long); assert.ok(g.unknown[0].endsWith("sentence.")); assert.ok(g.unknown[1].endsWith("word..."));
 });
-test("free route resolves source links, passes notes on, and falls back when the writer is busy", async () => {
-  const calls = [], R = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
+const page = (t, extra = "") => new Response(`<title>${t}</title><main>${"OAuth review facts. ".repeat(60)}${extra}</main>`, { headers: { "content-type": "text/html" } });
+const say = (o) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] });
+const lookupFn = async (h) => [{ address: h === "inside.demo.com" ? "10.0.0.5" : "93.184.216.34" }];
+test("free route reads real pages, follows useful links and skips a retired model", async () => {
+  const opened = []; let asked = 0;
   const fetchFn = async (u, o) => {
-    if (u.startsWith(R)) return new Response(null, { status: 302, headers: { location: u.endsWith("1") ? "https://docs.demo.com/oauth" : "https://blog.other.com/x" } });
-    calls.push(u); const b = JSON.parse(o.body);
-    if (b.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "notes" }] }, groundingMetadata: { groundingChunks: [{ web: { uri: R + "1", title: "demo.com" } }, { web: { uri: R + "2", title: "other.com" } }], groundingSupports: [{ segment: { text: "fact" }, groundingChunkIndices: [0] }], searchEntryPoint: { renderedContent: "<div>q</div>" } } }] });
-    assert.ok(b.contents[0].parts[0].text.includes("1. demo.com https://docs.demo.com/oauth"));
-    if (u.includes("3.8")) return new Response("busy", { status: 503 });
-    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(base) }] } }] });
+    if (u.includes("generativelanguage")) {
+      if (u.includes("3.8")) return new Response("retired", { status: 404 });
+      const p = JSON.parse(o.body).contents[0].parts[0].text;
+      if (++asked === 1) return say({ urls: ["https://docs.demo.com/oauth", "https://docs.demo.com/gone", "https://inside.demo.com/x", "http://docs.demo.com/plain"] });
+      assert.ok(p.includes("URL: https://docs.demo.com/app-review")); assert.ok(!p.includes("URL: https://docs.demo.com/gone"));
+      return say(base);
+    }
+    opened.push(u);
+    if (u.endsWith("/oauth")) return page("OAuth", '<a href="/app-review">App review</a><a href="https://evil.com/oauth-review">x</a>');
+    if (u.endsWith("/app-review")) return page("App review");
+    return new Response("no", { status: 404 });
   };
-  const g = await generateGemini("Demo", { key: "x", fetchFn, today: "2026-12-23" });
-  assert.equal(calls.length, 3); assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[1].ev, "unverified"); assert.equal(g.suggest, "<div>q</div>");
+  const g = await generateGemini("Demo", { key: "x", fetchFn, lookupFn, today: "2026-12-24" });
+  // no private address, no plain http and no other website is opened
+  assert.deepEqual(opened.sort(), ["https://docs.demo.com/app-review", "https://docs.demo.com/gone", "https://docs.demo.com/oauth"]);
+  assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[0].ev, "unverified");
 });
-test("free route refuses to write a guide without sources", async () => {
-  await assert.rejects(generateGemini("Demo", { key: "x", fetchFn: async () => Response.json({ candidates: [{ content: { parts: [{ text: "from memory" }] } }] }) }), /no sources/);
+test("free route refuses to write a guide when no page could be read", async () => {
+  await assert.rejects(generateGemini("Demo", { key: "x", lookupFn, fetchFn: async (u) => u.includes("generativelanguage") ? say({ urls: ["https://docs.demo.com/gone"] }) : new Response("no", { status: 404 }) }), /could not open/);
+});
+test("a redirect to a private address is refused", async () => {
+  await assert.rejects(generateGemini("Demo", { key: "x", lookupFn, fetchFn: async (u) => u.includes("generativelanguage") ? say({ urls: ["https://docs.demo.com/a"] }) : new Response(null, { status: 302, headers: { location: "https://inside.demo.com/x" } }) }), /could not open/);
 });
