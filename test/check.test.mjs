@@ -40,7 +40,8 @@ test("free route reads real pages, follows useful links and skips a retired mode
   };
   const g = await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
   // no private address, no plain http and no other website is opened
-  assert.deepEqual(opened.sort(), ["app-review", "gone", "llms.txt", "marketplace-submission", "oauth", "sitemap.xml"].map((x) => "https://docs.demo.com/" + x));
+  assert.ok(opened.every((u) => /^https:\/\/([a-z]+\.)?demo\.com\//.test(u) && !u.includes("inside.")));
+  assert.deepEqual(opened.filter((u) => u.includes("//docs.")).sort(), ["app-review", "gone", "llms.txt", "marketplace-submission", "oauth", "sitemap.xml"].map((x) => "https://docs.demo.com/" + x));
   assert.equal(g.warn, true); assert.equal(g.sources.a.title, "OAuth"); // no customer path, so the reader is warned
   assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[0].ev, "unverified");
 });
@@ -53,4 +54,20 @@ test("a redirect to a private address is refused", async () => {
 test("busy models are tried again, then the visitor gets a clear message", async () => {
   let n = 0; const busy = async () => (n++, new Response("busy", { status: 503 }));
   await assert.rejects(generateGemini("Demo", { key: "x", lookupFn, pause: 1, fetchFn: busy }), /very busy/); assert.equal(n, 12);
+});
+test("out-of-date links still lead to the right pages through a split index", async () => {
+  let asked = 0, prompt = "";
+  const txt = (b) => new Response(b, { headers: { "content-type": "text/plain" } });
+  const files = {
+    "https://developers.demo.com/llms.txt": "- [Distribution](https://developers.demo.com/docs/distribute/llms.txt): 4 pages. Publish and review.\n- [Server OAuth](https://developers.demo.com/docs/internal-apps/llms.txt): 5 pages.",
+    "https://developers.demo.com/docs/distribute/llms.txt": "- [App review process](https://developers.demo.com/docs/distribute/app-review/): How review works."
+  };
+  const fetchFn = async (u, o) => {
+    if (u.includes("generativelanguage")) { if (++asked === 1) return say({ site: "demo.com", urls: ["https://old.demo.com/docs/oauth"] }); prompt = JSON.parse(o.body).contents[0].parts[0].text; return say(base); }
+    if (files[u]) return txt(files[u]);
+    if (u.endsWith("/app-review/")) return page("App review");
+    assert.ok(!u.includes("internal-apps")); return new Response("no", { status: 404 });
+  };
+  await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
+  assert.ok(prompt.includes("URL: https://developers.demo.com/docs/distribute/app-review/")); assert.ok(!prompt.includes("URL: https://developers.demo.com/llms.txt"));
 });
