@@ -85,7 +85,7 @@ globalThis.GP_CHECK = (raw, foundUrls, today) => {
     ready: arr(raw.ready).map((r) => ({ text: s(r.text, 800), ...(F.includes(r.field) ? { field: r.field } : {}), ...only(r), ...ev(r) })),
     steps: arr(raw.steps).map((r) => ({ text: s(r.text, 400), detail: s(r.detail), who: r.who === "agent" ? "agent" : "you", ...only(r), ...ev(r) })),
     blockers: arr(raw.blockers).map((r) => ({ problem: s(r.problem, 600), fix: s(r.fix), ...only(r), ...ev(r) })),
-    answers: arr(raw.answers).map((r) => ({ label: s(r.label, 200), tpl: s(r.tpl, 2500), ...only(r) })),
+    answers: arr(raw.answers).map((r) => ({ label: s(r.label, 200), tpl: s(r.tpl, 2500).replace(/\{what\}[\s,.]*so that/gi, "{what} It asks for access so that"), ...only(r) })),
     unknown: arr(raw.unknown).map((u) => s(u, 1000)) };
   if (!paths.some((p) => p.customers)) guide.warn = true; // the page tells the reader that customer approval is missing
   guide.downgraded = downgraded; // counted while the claims above were checked

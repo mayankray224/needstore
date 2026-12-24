@@ -34,8 +34,8 @@ To deploy on Vercel, import the repository, choose the preset "Other", add the k
 ## How the agent works
 
 1. The model names the provider's likely documentation pages.
-2. Code opens those pages and the site's own index (`llms.txt` or `sitemap.xml`), then reads the most useful pages it lists, such as app review and publishing. The model gets up to 9 of them. Pages that do not exist are dropped.
-3. The model writes a structured guide using only the text that was read. If no page can be read, no guide is written.
+2. Code opens those pages and the documentation site's own index (`llms.txt` or `sitemap.xml`). It reads the most useful pages on both subjects: creating the app and getting it approved. The model gets up to 12 of them. Pages that do not exist are dropped.
+3. Code copies out the sentences with times, install limits and review rules, and puts them in front of the model. The model writes a structured guide using only the text that was read. It cites pages by number and code fills in the links. If no page can be read, no guide is written.
 4. At least one path must cover outside customers. An early test described Zoom's internal app type, which needs no review, and would have misled a PM. If customer approval is missing, the guide now says so at the top.
 5. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
 
@@ -57,6 +57,13 @@ The four guides were researched on 22 December 2026.
 | The LinkedIn Help page could not be opened by our tools, only read as a search excerpt | Listed under "What we could not confirm" |
 
 Live test on 23 December 2026, using Claude with web search: an app outside the library, Zoom, took about a minute. The guide split private apps from apps for outside customers. It said that Zoom publishes no review time and marked one team's 20-day report as third party. The label check lowered one claim.
+
+Live tests on this site on 24 December 2026, using the free Gemini key. I compared the main claims with the provider's own pages:
+
+| App | What went wrong at first | What changed | Result after the change |
+|---|---|---|---|
+| Zoom | Described only the internal app type, "no review wait" | At least one path must cover outside customers. The agent finds pages through the site's own index. | 30 seconds. Review is mandatory for public and unlisted apps, and no time is published. |
+| HubSpot | Said customers need Marketplace approval | Code copies out limits and times first. Links are filled in by code. | 52 seconds. Up to 25 installs before listing, three active installs needed to list, 10 to 60 days. |
 
 ## Limitations
 
