@@ -64,13 +64,15 @@ Live tests on this site on 24 December 2026, using the free Gemini key. I compar
 |---|---|---|---|
 | Zoom | Described only the internal app type, "no review wait" | At least one path must cover outside customers. The agent finds pages through the site's own index. | 30 seconds. Review is mandatory for public and unlisted apps, and no time is published. |
 | HubSpot | Said customers need Marketplace approval | Code copies out limits and times first. Links are filled in by code. | 52 seconds. Up to 25 installs before listing, three active installs needed to list, 10 to 60 days. |
+| Slack | Missed the Marketplace option because the agent opened the wrong pages | Better page choice from the index descriptions | Both options shown. It still called the security review "mandatory", while Slack only reserves the right to run one. The prompt now asks for the page's own strength of wording. |
 
 ## Limitations
 
 - No setup has been completed end to end. The guides come from documents, not from finished approvals.
 - Work hours are estimates. Apply-by dates assume 6 focused hours a day.
 - Business days are Monday to Friday. Public holidays are not removed.
-- The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says.
+- The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says. The Slack test above shows this. Next step: store the exact sentence behind each claim and show it to the reader.
+- Two runs for the same app can differ, because the free models differ in quality and any of the four may answer.
 - Google's free models are often busy. Needstore tries four models up to three times, then asks the visitor to try again. The ready guides always work.
 - The free route reads only the provider's own pages, so it misses waits reported by other developers. It cannot read pages that need JavaScript or a login.
 - `officialDomains` is named by the model, so a wrong domain could pass as official.

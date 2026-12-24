@@ -10,6 +10,7 @@ Rules:
 - Split into 1 to 3 "paths" when different access levels have different waits. Put a customer path first. If customers can already connect before or without the review or listing, even up to a limit (a number of installs, test users or approved accounts), give that its own path and state the limit in plain. Leave out paths for other products, such as chatbots, agent tools or MCP servers. Name paths in words a PM uses, not technical grant names.
 - Never invent a review time. If the provider publishes none, set waitDays to null and say so in waitNote.
 - waitDays is [low, high] in business days. [0,0] means no review. If the provider publishes a first reply time and a longer total, use [first reply, total] and explain both in waitNote.
+- Keep the strength of the page's own words. Write "required" or "mandatory" only if the page says so. If it says optional, recommended, or that the provider may do something, say that.
 - workHours is your own estimate.
 - ev is "official" only if the provider's own page says it, "thirdparty" if another site says it, "estimate" for your judgement, "unverified" if you could not confirm it.
 - Every official or thirdparty claim needs src pointing to a page you actually used.
