@@ -158,7 +158,12 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   log("key sentences", top.map((p) => p.facts.length).join(" "), "sent to the writer", top.map((p) => p.url).join(" ").slice(0, 1200));
   const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\nKEY SENTENCES. Code copied these from the pages because they give times, limits or review rules. Use every one that applies to an ordinary OAuth app for customers, and never contradict them.\n" + top.flatMap((p, i) => p.facts.map((f) => `[SOURCE ${i + 1}] ${f}`)).slice(0, 40).join("\n") + "\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
   const raw = await ask(globalThis.GP_PROMPT(app, notes), [...models.slice(0, 2), ...models], 90e3, 20e3);
-  for (const x of Object.values(raw.sources || {})) { const p = top.find((t) => t.url === x?.url); if (p) x.title = p.title; }
+  // The model cites pages by number only. The addresses and titles come from this code, so they cannot be miscopied or invented.
+  const used = new Set();
+  for (const k of ["paths", "ready", "steps", "blockers"]) for (const c of Array.isArray(raw[k]) ? raw[k] : []) {
+    const n = /^\D*(\d+)$/.exec(String(c?.src ?? ""))?.[1]; if (n && top[n - 1]) { c.src = "s" + +n; used.add(+n); } else if (c) delete c.src;
+  }
+  raw.sources = Object.fromEntries([...used].sort((a, b) => a - b).map((n) => ["s" + n, { title: top[n - 1].title, url: top[n - 1].url }]));
   return globalThis.GP_CHECK(raw, top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
 
