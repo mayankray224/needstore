@@ -1,4 +1,4 @@
-import test from "node:test"; import assert from "node:assert/strict"; import "../guides.js"; import { generate, generateGemini } from "../api/generate.js";
+import test from "node:test"; import assert from "node:assert/strict"; import "../guides.js"; import { generate, generateGemini, facts } from "../api/generate.js";
 const base = { name: "Demo", summary: "s", officialDomains: ["demo.com"], sources: { a: { title: "Docs", url: "https://docs.demo.com/oauth" }, b: { title: "Blog", url: "https://blog.other.com/x" }, c: { title: "Invented", url: "https://demo.com/never-found" } },
   paths: [{ id: "p", name: "P", plain: "", difficulty: "Easy", workHours: [1, 2], waitDays: [0, 0], waitNote: "", ev: "official", src: "a" }],
   ready: [{ text: "blog called official", ev: "official", src: "b" }, { text: "invented link", ev: "official", src: "c" }], steps: [], blockers: [], answers: [], unknown: [] };
@@ -29,7 +29,8 @@ test("free route reads real pages, follows useful links and skips a retired mode
       const p = JSON.parse(o.body).contents[0].parts[0].text;
       if (++asked === 1) return say({ urls: ["https://docs.demo.com/oauth", "https://docs.demo.com/gone", "https://inside.demo.com/x", "http://docs.demo.com/plain"] });
       assert.ok(p.includes("URL: https://docs.demo.com/app-review")); assert.ok(!p.includes("URL: https://docs.demo.com/gone"));
-      return say(base);
+      const n = /SOURCE (\d+)\nURL: https:\/\/docs\.demo\.com\/oauth\n/.exec(p)[1]; // the page number to cite
+      return say({ ...base, sources: { x: { title: "Invented", url: "https://demo.com/made-up" } }, paths: [{ ...base.paths[0], src: "s" + n }], ready: [{ text: "no such page", ev: "official", src: "s99" }] });
     }
     opened.push(u);
     if (u.endsWith("/oauth")) return page("OAuth", '<a href="/app-review">App review</a><a href="https://evil.com/oauth-review">x</a>');
@@ -42,7 +43,7 @@ test("free route reads real pages, follows useful links and skips a retired mode
   // no private address, no plain http and no other website is opened
   assert.ok(opened.every((u) => /^https:\/\/([a-z]+\.)?demo\.com\//.test(u) && !u.includes("inside.")));
   assert.deepEqual(opened.filter((u) => u.includes("//docs.")).sort(), ["app-review", "gone", "llms.txt", "marketplace-submission", "oauth", "sitemap.xml"].map((x) => "https://docs.demo.com/" + x));
-  assert.equal(g.warn, true); assert.equal(g.sources.a.title, "OAuth"); // no customer path, so the reader is warned
+  assert.equal(g.warn, true); assert.deepEqual(Object.values(g.sources), [{ title: "OAuth", url: "https://docs.demo.com/oauth" }]); // links come from the code, not the model
   assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[0].ev, "unverified");
 });
 test("free route refuses to write a guide when no page could be read", async () => {
@@ -70,4 +71,12 @@ test("out-of-date links still lead to the right pages through a split index", as
   };
   await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
   assert.ok(prompt.includes("URL: https://developers.demo.com/docs/distribute/app-review/")); assert.ok(!prompt.includes("URL: https://developers.demo.com/llms.txt"));
+});
+test("code picks out the sentences a launch date depends on", () => {
+  const f = facts("Welcome to our docs for developers. Until your app is listed on the Marketplace, you will be limited to 25 installs. Our team completes an initial review within 10 business days of submission. The API has a rate limit of 100 requests per second for all users. Private apps do not require review by our team, so any app can start.");
+  assert.equal(f.length, 3); assert.match(f[0], /25 installs/);
+});
+test("the longest published wait is used for the calculator", () => {
+  const g = GP_CHECK({ ...base, paths: [{ ...base.paths[0], waitDays: [1, 10], waitNote: "The first review takes 10 business days, and the full process takes up to 60 days." }] }, [base.sources.a.url], "2026-12-24");
+  assert.deepEqual(g.paths[0].waitDays, [1, 43]);
 });
