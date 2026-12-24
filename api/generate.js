@@ -32,12 +32,12 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
 // Free route. The model names the provider's likely documentation pages, this code opens and reads them,
 // and the model writes the guide only from what was read. A page that did not load can never be a source.
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /install|unlisted|manage.?apps?\b|app.?config|test.?users?/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
-const AVOID = /\bthemes?\b|sandbox|legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
+const WORDS = [/oauth/i, /\breview|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /\binstall|unlisted|manage.?apps?\b|app.?config|test.?users?/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
+const AVOID = /\bintl\b|\bevents?\b|unfurl|\bagents?\b|\bthemes?\b|sandbox|legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
 const words = (t) => decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[-_/.]+/g, " ");
 const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? [3, 3, 3, 2][i] || 1 : 0), 0) - (AVOID.test(t) ? 5 : 0);
 // A guide needs both kinds of page: how to get approved, and how to create the app.
-const APPROVAL = /review|verif|approv|publish|submi|distribut|marketplace|listing|polic|guideline|checklist/i;
+const APPROVAL = /\breview|verif|approv|publish|submi|distribut|marketplace|listing|polic|guideline|checklist/i;
 // The sentences a launch date depends on: published times, limits before approval, and what needs no review.
 const NUM = "(?:\\d[\\d,]*|two|three|five|ten)", WHO = "(?:installs?|installations?|accounts?|users?|workspaces?|customers?|teams?|sites?|shops?|stores?|organi[sz]ations?)";
 const FACTS = [
@@ -76,7 +76,7 @@ async function openPage(url, fetchFn, lookupFn) {
 // A documentation site's own index (llms.txt or sitemap.xml) lists its real pages, so nothing has to be guessed.
 async function siteIndex(host, fetchFn, lookupFn) {
   const out = [], get = (u) => open(u, /text|xml/, fetchFn, lookupFn).catch(() => null), docs = /^(docs?|dev|developers?|api|learn|support|help|marketplace)\b/.test(host);
-  const list = (f, into, parent) => { if (f && !/^\s*</.test(f.body)) for (const m of f.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)(.*)/g)) link(m[2], m[1] + (/llms\.txt$/.test(m[2]) ? " " + m[3] : ""), f.u, into, parent); };
+  const list = (f, into, parent) => { if (f && !/^\s*</.test(f.body)) for (const m of f.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)(.*)/g)) link(m[2], m[1] + " " + m[3], f.u, into, parent); };
   const [llms, map] = await Promise.all([get(`https://${host}/llms.txt`), docs ? get(`https://${host}/sitemap.xml`) : null]);
   const top = []; list(llms, top);
   // Large sites split the index: the first file only points to more llms.txt files. Open the most relevant ones.
