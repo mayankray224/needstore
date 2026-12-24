@@ -33,9 +33,12 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
 // and the model writes the guide only from what was read. A page that did not load can never be a source.
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
-const AVOID = /internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
+const AVOID = /legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
 const words = (t) => decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[-_/.]+/g, " ");
 const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? (i < 3 ? 3 : 1) : 0), 0) - (AVOID.test(t) ? 5 : 0);
+// A guide needs both kinds of page: how to get approved, and how to create the app.
+const APPROVAL = /review|verif|approv|publish|submi|distribut|marketplace|listing|polic|guideline|checklist/i;
+const pageKey = (u) => u.replace(/[?#].*$/, "").replace(/(\/index)?\.(md|html?)$/, "").replace(/\/$/, "");
 const isPrivate = (ip) => /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^(22[4-9]|2[3-5]\d)\./.test(ip) || (ip.includes(":") && !/^[23]/.test(ip));
 
 // Opens a public https page. Every redirect is checked too, so a page can only lead to the public web.
@@ -54,7 +57,7 @@ async function open(url, accept, fetchFn, lookupFn) {
 const siteOf = (h) => h.split(".").slice(-2).join(".");
 const sameSite = (l, site) => l.protocol === "https:" && (l.hostname === site || l.hostname.endsWith("." + site));
 const plain = (t) => t.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&(#39|#x27|rsquo|apos);/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
-const link = (href, label, base, out) => { try { const l = new URL(href.replace(/&amp;/g, "&"), base); l.hash = ""; if (sameSite(l, siteOf(base.hostname))) out.push({ url: l.href, s: score(words(l.pathname) + " " + label) }); } catch {} };
+const link = (href, label, base, out, parent = "") => { try { const l = new URL(href.replace(/&amp;/g, "&"), base); l.hash = ""; if (sameSite(l, siteOf(base.hostname))) { const own = words(l.pathname) + " " + label; out.push({ url: l.href, label, s: score(own + " " + parent), approval: APPROVAL.test(own) }); }; } catch {} };
 
 async function openPage(url, fetchFn, lookupFn) {
   const p = await open(url, /text\/(html|markdown|plain)/, fetchFn, lookupFn); if (!p) return null;
@@ -65,12 +68,12 @@ async function openPage(url, fetchFn, lookupFn) {
 // A documentation site's own index (llms.txt or sitemap.xml) lists its real pages, so nothing has to be guessed.
 async function siteIndex(host, fetchFn, lookupFn) {
   const out = [], get = (u) => open(u, /text|xml/, fetchFn, lookupFn).catch(() => null), docs = /^(docs?|dev|developers?|api|learn|support|help|marketplace)\b/.test(host);
-  const list = (f, into) => { if (f && !/^\s*</.test(f.body)) for (const m of f.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)(.*)/g)) link(m[2], m[1] + (/llms\.txt$/.test(m[2]) ? " " + m[3] : ""), f.u, into); };
+  const list = (f, into, parent) => { if (f && !/^\s*</.test(f.body)) for (const m of f.body.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)(.*)/g)) link(m[2], m[1] + (/llms\.txt$/.test(m[2]) ? " " + m[3] : ""), f.u, into, parent); };
   const [llms, map] = await Promise.all([get(`https://${host}/llms.txt`), docs ? get(`https://${host}/sitemap.xml`) : null]);
   const top = []; list(llms, top);
   // Large sites split the index: the first file only points to more llms.txt files. Open the most relevant ones.
   const more = top.filter((l) => /\/llms\.txt$/.test(l.url) && l.s > 0).sort((a, b) => b.s - a.s).slice(0, 6);
-  out.push(...top); for (const f of await Promise.all(more.map((l) => get(l.url)))) list(f, out);
+  out.push(...top); (await Promise.all(more.map((l) => get(l.url)))).forEach((f, i) => list(f, out, more[i].label.split(" ").slice(0, 4).join(" ")));
   if (map) {
     const locs = (b) => [...b.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1]);
     let all = locs(map.body);
@@ -82,34 +85,50 @@ async function siteIndex(host, fetchFn, lookupFn) {
 
 export async function generateGemini(app, { key, models = MODELS, fetchFn = fetch, lookupFn = lookup, today, pause = 4000, budget = 280e3 } = {}) {
   const start = Date.now(), left = () => budget - (Date.now() - start), log = (...m) => console.log("needstore", Math.round((Date.now() - start) / 1000) + "s", ...m);
-  // Free models are often busy. Try each one with a time limit, then go round again after a short pause.
-  const ask = async (prompt, list, limit) => {
-    let last;
+  // Free models are often busy. A busy one is skipped at once, a slow one gets company after `wait`, and the first good answer wins.
+  let last;
+  const race = (prompt, list, limit, wait) => new Promise((resolve) => {
+    const stop = new AbortController(); let i = 0, active = 0, done = false;
+    const one = async (model) => {
+      try {
+        const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST", signal: AbortSignal.any([stop.signal, AbortSignal.timeout(Math.max(1000, Math.min(limit, left())))]), headers: { "x-goog-api-key": key, "content-type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } } })
+        });
+        if (r.ok) {
+          const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+          const out = globalThis.GP_PARSE(t); if (!done) log(model, "answered"); return out;
+        }
+        last = r.status; log(model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 160));
+      } catch (e) { if (!done) log(model, e.name, String(e.message).slice(0, 120)); } // too slow, or an unreadable answer
+      return null;
+    };
+    const next = () => {
+      if (done || i >= list.length || left() < 8000) { if (!active && !done) { done = true; resolve(null); } return; }
+      active++; const timer = setTimeout(next, wait);
+      one(list[i++]).then((out) => { clearTimeout(timer); active--; if (done) return; if (out) { done = true; stop.abort(); resolve(out); } else next(); });
+    };
+    next();
+  });
+  const ask = async (prompt, list, limit, wait) => {
     for (let round = 0; round < 3; round++) {
-      for (const model of list) {
-        if (left() < 8000) break;
-        const body = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } } };
-        try {
-          const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-            method: "POST", signal: AbortSignal.timeout(Math.min(limit, left())), headers: { "x-goog-api-key": key, "content-type": "application/json" }, body: JSON.stringify(body)
-          });
-          if (r.ok) {
-            const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
-            const out = globalThis.GP_PARSE(t); log(model, "answered"); return out;
-          }
-          last = r.status; log(model, r.status, (await r.text()).slice(0, 300));
-        } catch (e) { log(model, e.name, String(e.message).slice(0, 120)); } // too slow, or an unreadable answer
-      }
+      const out = await race(prompt, list, limit, wait); if (out) return out;
       if (left() < 20000) break;
       await new Promise((ok) => setTimeout(ok, pause * (round + 1)));
     }
     throw new Error(last === 429 ? "The free research limit is reached for now. Please try again later." : "Google's free AI models are very busy right now. Please try again in a few minutes. The ready guides still work.");
   };
-  const plan = await ask(globalThis.GP_PAGES(app), models, 25e3);
+  const plan = await ask(globalThis.GP_PAGES(app), [...models].reverse(), 20e3, 5000);
   if (plan.error) throw new Error(String(plan.error).slice(0, 200));
   const seen = new Set(), pages = [], links = new Map();
-  const read = async (list) => { for (const p of await Promise.all(list.filter((u) => typeof u === "string" && !seen.has(u) && seen.add(u)).map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) { seen.add(p.url); if (!p.thin && !pages.some((x) => x.url === p.url)) pages.push(p); for (const l of p.links) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0)); } };
-  const best = (n) => [...links].filter(([u]) => !seen.has(u)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([u]) => u);
+  const keep = (l) => { const k = pageKey(l.url), old = links.get(k); if (l.s > 2 && (!old || l.s > old.s)) links.set(k, l); };
+  const read = async (list) => {
+    const fresh = list.filter((u) => typeof u === "string" && !seen.has(pageKey(u)) && seen.add(pageKey(u)));
+    for (const p of await Promise.all(fresh.map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) {
+      seen.add(pageKey(p.url)); if (!p.thin && !pages.some((x) => pageKey(x.url) === pageKey(p.url))) pages.push(p); p.links.forEach(keep);
+    }
+  };
+  const best = (approval, n) => [...links].filter(([k, l]) => !seen.has(k) && l.approval === approval).map(([, l]) => l).sort((a, b) => b.s - a.s || a.url.length - b.url.length).slice(0, n).map((l) => l.url);
   const first = (plan.urls || []).filter((u) => /^https:\/\//.test(u)).slice(0, 12);
   const named = first.map((u) => { try { return new URL(u).hostname; } catch { return ""; } }).filter(Boolean);
   // Remembered links go out of date, so the usual homes of developer documentation are tried as well.
@@ -117,15 +136,18 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   const sites = [...new Set([typed, plan.site, ...named].filter((h) => typeof h === "string" && h.includes(".")).map((h) => siteOf(h.replace(/^https?:\/\/|\/.*$/g, ""))))].slice(0, 2);
   const hosts = [...new Set([...sites.flatMap((s) => ["developers." + s, "developer." + s, "docs." + s, s]), ...named.filter((h) => /doc|dev|api|support|help|learn|marketplace/.test(h))])].slice(0, 12);
   const [index] = await Promise.all([Promise.all(hosts.map((h) => siteIndex(h, fetchFn, lookupFn).catch(() => []))), read(first)]);
-  for (const l of index.flat()) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0));
+  index.flat().forEach(keep);
   log("asked", first.join(" ").slice(0, 900)); log("index", hosts.map((h, i) => h + ":" + index[i].length).join(" "), "useful", links.size);
-  await read(best(10));
-  await read(best(6));
+  await read([...best(true, 6), ...best(false, 6)]);
+  await read([...best(true, 3), ...best(false, 3)]);
   log("read", pages.length, "pages", pages.map((p) => p.url).join(" ").slice(0, 1500));
   if (!pages.length) throw new Error("Needstore could not open this provider's documentation, so it did not write a guide. Try the app's website address.");
-  const top = pages.sort((a, b) => score(words(b.url) + " " + b.title) - score(words(a.url) + " " + a.title)).slice(0, 9);
+  const rank = (p) => Math.max(links.get(pageKey(p.url))?.s || 0, score(words(new URL(p.url).pathname) + " " + p.title));
+  const isApproval = (p) => APPROVAL.test(words(new URL(p.url).pathname) + " " + p.title), sorted = pages.sort((a, b) => rank(b) - rank(a));
+  const chosen = new Set([...sorted.filter(isApproval).slice(0, 6), ...sorted.filter((p) => !isApproval(p)).slice(0, 4)]), top = [...chosen, ...sorted.filter((p) => !chosen.has(p))].slice(0, 10);
+  log("sent to the writer", top.map((p) => p.url).join(" ").slice(0, 1200));
   const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
-  const raw = await ask(globalThis.GP_PROMPT(app, notes), models, 80e3);
+  const raw = await ask(globalThis.GP_PROMPT(app, notes), models, 90e3, 20e3);
   for (const x of Object.values(raw.sources || {})) { const p = top.find((t) => t.url === x?.url); if (p) x.title = p.title; }
   return globalThis.GP_CHECK(raw, top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
