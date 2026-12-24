@@ -33,11 +33,19 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
 // and the model writes the guide only from what was read. A page that did not load can never be a source.
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /install|unlisted|manage.?apps?\b|app.?config|test.?users?/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
-const AVOID = /legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
+const AVOID = /\bthemes?\b|sandbox|legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
 const words = (t) => decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[-_/.]+/g, " ");
 const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? [3, 3, 3, 2][i] || 1 : 0), 0) - (AVOID.test(t) ? 5 : 0);
 // A guide needs both kinds of page: how to get approved, and how to create the app.
 const APPROVAL = /review|verif|approv|publish|submi|distribut|marketplace|listing|polic|guideline|checklist/i;
+// The sentences a launch date depends on: published times, limits before approval, and what needs no review.
+const NUM = "(?:\\d[\\d,]*|two|three|five|ten)", WHO = "(?:installs?|installations?|accounts?|users?|workspaces?|customers?|teams?|sites?|shops?|stores?|organi[sz]ations?)";
+const FACTS = [
+  (t) => /\b\d+\s*(?:-|\u2013|to)?\s*\d*\s*(?:business |working |calendar )?(?:days?|weeks?|months?)\b/i.test(t) && /review|approv|feedback|submi|verif/i.test(t),
+  (t) => new RegExp(`(?:up to|limit|maximum|at most|at least|no more than|capp?e?d?\\b|fewer than|only).{0,60}\\b${NUM}\\b.{0,50}\\b${WHO}\\b|\\b${NUM}\\b[^.]{0,30}\\b${WHO}\\b.{0,50}(?:limit|until|maximum|before|cap)`, "i").test(t) && !/per (?:second|minute|hour|day)|rate limit/i.test(t),
+  (t) => /\b(?:without|before|until|prior to|(?:not|n't) (?:need|require)|no)\b.{0,50}\b(?:reviewe?d?|approv(?:al|ed)|listed|verification|verified)\b/i.test(t) && /\bapps?\b|integration/i.test(t)
+];
+export const facts = (text) => [...new Set(text.split(/(?<=[.!?])\s+|\s[-*\u2022]\s/).map((x) => x.trim()).filter((x) => x.length > 24 && x.length < 420 && FACTS.some((f) => f(x))))].slice(0, 7);
 const pageKey = (u) => u.replace(/[?#].*$/, "").replace(/(\/index)?\.(md|html?)$/, "").replace(/\/$/, "");
 const isPrivate = (ip) => /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^(22[4-9]|2[3-5]\d)\./.test(ip) || (ip.includes(":") && !/^[23]/.test(ip));
 
@@ -89,8 +97,9 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   let last;
   const race = (prompt, list, limit, wait) => new Promise((resolve) => {
     const stop = new AbortController(); let i = 0, active = 0, done = false;
-    const one = async (model) => {
+    const busy = new Set(), one = async (model) => {
       try {
+        if (busy.has(model)) await new Promise((ok) => setTimeout(ok, pause)); // a second try after a short rest
         const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST", signal: AbortSignal.any([stop.signal, AbortSignal.timeout(Math.max(1000, Math.min(limit, left())))]), headers: { "x-goog-api-key": key, "content-type": "application/json" },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } } })
@@ -99,7 +108,7 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
           const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
           const out = globalThis.GP_PARSE(t); if (!done) log(model, "answered"); return out;
         }
-        last = r.status; log(model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 160));
+        last = r.status; busy.add(model); log(model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 160));
       } catch (e) { if (!done) log(model, e.name, String(e.message).slice(0, 120)); } // too slow, or an unreadable answer
       return null;
     };
@@ -142,12 +151,13 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   await read([...best(true, 3), ...best(false, 3)]);
   log("read", pages.length, "pages", pages.map((p) => p.url).join(" ").slice(0, 1500));
   if (!pages.length) throw new Error("Needstore could not open this provider's documentation, so it did not write a guide. Try the app's website address.");
-  const rank = (p) => Math.max(links.get(pageKey(p.url))?.s || 0, score(words(new URL(p.url).pathname) + " " + p.title));
+  pages.forEach((p) => { p.facts = facts(p.text); });
+  const rank = (p) => Math.min(8, p.facts.length * 2) - (/^(docs?|dev|developers?|api|learn)\b/.test(new URL(p.url).hostname) ? 0 : 3) + Math.max(links.get(pageKey(p.url))?.s || 0, score(words(new URL(p.url).pathname) + " " + p.title));
   const isApproval = (p) => APPROVAL.test(words(new URL(p.url).pathname) + " " + p.title), sorted = pages.sort((a, b) => rank(b) - rank(a));
   const chosen = new Set([...sorted.filter(isApproval).slice(0, 6), ...sorted.filter((p) => !isApproval(p)).slice(0, 6)]), top = [...chosen, ...sorted.filter((p) => !chosen.has(p))].slice(0, 12);
-  log("sent to the writer", top.map((p) => p.url).join(" ").slice(0, 1200));
-  const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
-  const raw = await ask(globalThis.GP_PROMPT(app, notes), models, 90e3, 20e3);
+  log("key sentences", top.map((p) => p.facts.length).join(" "), "sent to the writer", top.map((p) => p.url).join(" ").slice(0, 1200));
+  const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\nKEY SENTENCES. Code copied these from the pages because they give times, limits or review rules. Use every one that applies to an ordinary OAuth app for customers, and never contradict them.\n" + top.flatMap((p, i) => p.facts.map((f) => `[SOURCE ${i + 1}] ${f}`)).slice(0, 40).join("\n") + "\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
+  const raw = await ask(globalThis.GP_PROMPT(app, notes), [...models.slice(0, 2), ...models], 90e3, 20e3);
   for (const x of Object.values(raw.sources || {})) { const p = top.find((t) => t.url === x?.url); if (p) x.title = p.title; }
   return globalThis.GP_CHECK(raw, top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
