@@ -37,7 +37,8 @@ To deploy on Vercel, import the repository, choose the preset "Other", add the k
 2. Code opens those pages and the documentation site's own index (`llms.txt` or `sitemap.xml`). It reads the most useful pages on both subjects: creating the app and getting it approved. The model gets up to 12 of them. Pages that do not exist are dropped.
 3. Code copies out the sentences with times, install limits and review rules, and puts them in front of the model. The model writes a structured guide using only the text that was read. It cites pages by number and code fills in the links. If no page can be read, no guide is written.
 4. At least one path must cover outside customers. An early test described Zoom's internal app type, which needs no review, and would have misled a PM. If customer approval is missing, the guide now says so at the top.
-5. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
+5. A wait time, or "no review", must come with the provider's exact sentence. Code checks that the sentence is on the page and shows it in the guide. Without it, the wait becomes "No published time". This rule came from a Calendly test, where the page was silent about reviews and the agent wrote that there was none.
+6. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
 
 With an Anthropic key, steps 1 and 2 use web search instead, which also finds third-party reports.
 
@@ -71,7 +72,7 @@ Live tests on this site on 24 December 2026, using the free Gemini key. I compar
 - No setup has been completed end to end. The guides come from documents, not from finished approvals.
 - Work hours are estimates. Apply-by dates assume 6 focused hours a day.
 - Business days are Monday to Friday. Public holidays are not removed.
-- The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says. The Slack test above shows this. Next step: store the exact sentence behind each claim and show it to the reader.
+- The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says. The Slack test above shows this. Only the approval wait has its exact sentence checked and shown. Next step: do the same for every claim.
 - Two runs for the same app can differ, because the free models differ in quality and any of the four may answer.
 - Google's free models are often busy. Needstore tries four models up to three times, then asks the visitor to try again. The ready guides always work.
 - The free route reads only the provider's own pages, so it misses waits reported by other developers. It cannot read pages that need JavaScript or a login.
