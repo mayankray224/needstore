@@ -36,7 +36,7 @@ test("free route reads real pages, follows useful links and skips a retired mode
     if (u.endsWith("/app-review")) return page("App review");
     return new Response("no", { status: 404 });
   };
-  const g = await generateGemini("Demo", { key: "x", fetchFn, lookupFn, today: "2026-12-24" });
+  const g = await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
   // no private address, no plain http and no other website is opened
   assert.deepEqual(opened.sort(), ["https://docs.demo.com/app-review", "https://docs.demo.com/gone", "https://docs.demo.com/oauth"]);
   assert.equal(g.paths[0].ev, "official"); assert.equal(g.ready[0].ev, "unverified");
@@ -46,4 +46,8 @@ test("free route refuses to write a guide when no page could be read", async () 
 });
 test("a redirect to a private address is refused", async () => {
   await assert.rejects(generateGemini("Demo", { key: "x", lookupFn, fetchFn: async (u) => u.includes("generativelanguage") ? say({ urls: ["https://docs.demo.com/a"] }) : new Response(null, { status: 302, headers: { location: "https://inside.demo.com/x" } }) }), /could not open/);
+});
+test("busy models are tried again, then the visitor gets a clear message", async () => {
+  let n = 0; const busy = async () => (n++, new Response("busy", { status: 503 }));
+  await assert.rejects(generateGemini("Demo", { key: "x", lookupFn, pause: 1, fetchFn: busy }), /very busy/); assert.equal(n, 12);
 });
