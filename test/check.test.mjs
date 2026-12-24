@@ -30,7 +30,7 @@ test("free route reads real pages, follows useful links and skips a retired mode
       if (++asked === 1) return say({ urls: ["https://docs.demo.com/oauth", "https://docs.demo.com/gone", "https://inside.demo.com/x", "http://docs.demo.com/plain"] });
       assert.ok(p.includes("URL: https://docs.demo.com/app-review")); assert.ok(!p.includes("URL: https://docs.demo.com/gone"));
       const n = /SOURCE (\d+)\nURL: https:\/\/docs\.demo\.com\/oauth\n/.exec(p)[1]; // the page number to cite
-      return say({ ...base, sources: { x: { title: "Invented", url: "https://demo.com/made-up" } }, paths: [{ ...base.paths[0], src: "s" + n }], ready: [{ text: "no such page", ev: "official", src: "s99" }] });
+      return say({ ...base, sources: { x: { title: "Invented", url: "https://demo.com/made-up" } }, paths: [{ ...base.paths[0], src: "s" + n, quote: "OAuth review facts. OAuth review facts." }], ready: [{ text: "no such page", ev: "official", src: "s99" }] });
     }
     opened.push(u);
     if (u.endsWith("/oauth")) return page("OAuth", '<a href="/app-review">App review</a><a href="https://evil.com/oauth-review">x</a>');
@@ -79,4 +79,12 @@ test("code picks out the sentences a launch date depends on", () => {
 test("the longest published wait is used for the calculator", () => {
   const g = GP_CHECK({ ...base, paths: [{ ...base.paths[0], waitDays: [1, 10], waitNote: "The first review takes 10 business days, and the full process takes up to 60 days." }] }, [base.sources.a.url], "2026-12-24");
   assert.deepEqual(g.paths[0].waitDays, [1, 43]);
+});
+test("no review is accepted only with the provider's own sentence", async () => {
+  const run = async (quote) => { let n = 0; return generateGemini("Demo", { key: "x", lookupFn, pause: 1, today: "2026-12-24", fetchFn: async (u) => {
+    if (u.includes("generativelanguage")) return ++n === 1 ? say({ urls: ["https://docs.demo.com/oauth"] }) : say({ ...base, paths: [{ ...base.paths[0], src: "s1", quote }] });
+    return u.endsWith("/oauth") ? new Response(`<title>OAuth</title><main>${"How to create an app. ".repeat(40)} Unlisted apps can be installed without a review by our team.</main>`, { headers: { "content-type": "text/html" } }) : new Response("no", { status: 404 });
+  } }); };
+  const good = await run("Unlisted apps can be installed without a review by our team."); assert.deepEqual(good.paths[0].waitDays, [0, 0]); assert.equal(good.paths[0].ev, "official");
+  for (const q of ["", "There is no review process for any app.", "How to create an app."]) { const bad = await run(q); assert.equal(bad.paths[0].waitDays, null); assert.equal(bad.paths[0].ev, "unverified"); assert.equal(bad.paths[0].quote, ""); }
 });
