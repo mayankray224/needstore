@@ -163,6 +163,13 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   for (const k of ["paths", "ready", "steps", "blockers"]) for (const c of Array.isArray(raw[k]) ? raw[k] : []) {
     const n = /^\D*(\d+)$/.exec(String(c?.src ?? ""))?.[1]; if (n && top[n - 1]) { c.src = "s" + +n; used.add(+n); } else if (c) delete c.src;
   }
+  // A wait, or "no review", counts only if the provider's own sentence says so. A page that is silent is not proof.
+  const flat = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  for (const p of Array.isArray(raw.paths) ? raw.paths : []) {
+    const q = flat(p?.quote), at = q.length > 19 && /review|approv|verif|immediate|without|install|listed|listing|publish|distribut|test user/.test(q) ? [+String(p.src || "").slice(1) - 1, ...top.keys()].find((i) => top[i] && flat(top[i].text).includes(q)) ?? -1 : -1; // the cited page first
+    if (at >= 0) { p.src = "s" + (at + 1); used.add(at + 1); }
+    else if (p) { delete p.quote; if (p.waitDays) { p.waitDays = null; p.ev = "unverified"; p.waitNote = "The pages we read do not say whether a review is needed or how long it takes. Ask the provider before you promise a date."; p.plain = "The pages we read do not confirm the approval rules for this option."; if (p.difficulty === "Easy") p.difficulty = "Medium"; if (/review|approv|immediate/i.test(raw.summary)) raw.summary = "Register an OAuth app with this provider. Its approval rules for customers are not fully confirmed."; } }
+  }
   raw.sources = Object.fromEntries([...used].sort((a, b) => a - b).map((n) => ["s" + n, { title: top[n - 1].title, url: top[n - 1].url }]));
   return globalThis.GP_CHECK(raw, top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
