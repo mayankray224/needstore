@@ -42,7 +42,7 @@ async function openPage(url, fetchFn, lookupFn) {
     if (u.protocol !== "https:" || u.port || u.username || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname)) return null;
     const ips = await lookupFn(u.hostname, { all: true });
     if (!ips.length || ips.some((i) => isPrivate(i.address))) return null;
-    const r = await fetchFn(u.href, { redirect: "manual", signal: AbortSignal.timeout(9000), headers: { "user-agent": "Needstore/1.0 (+https://github.com/mayankray224/needstore)", accept: "text/html,text/markdown,text/plain" } });
+    const r = await fetchFn(u.href, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "user-agent": "Needstore/1.0 (+https://github.com/mayankray224/needstore)", accept: "text/html,text/markdown,text/plain" } });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { u = new URL(r.headers.get("location"), u); continue; }
     if (!r.ok || !/text\/(html|markdown|plain)/.test(r.headers.get("content-type") || "")) return null;
     const html = (await r.text()).slice(0, 2e6);
@@ -58,20 +58,32 @@ async function openPage(url, fetchFn, lookupFn) {
   return null;
 }
 
-export async function generateGemini(app, { key, models = MODELS, fetchFn = fetch, lookupFn = lookup, today } = {}) {
-  const ask = async (prompt) => {
+export async function generateGemini(app, { key, models = MODELS, fetchFn = fetch, lookupFn = lookup, today, pause = 4000, budget = 280e3 } = {}) {
+  const start = Date.now(), left = () => budget - (Date.now() - start), log = (...m) => console.log("needstore", Math.round((Date.now() - start) / 1000) + "s", ...m);
+  // Free models are often busy. Try each one with a time limit, then go round again after a short pause.
+  const ask = async (prompt, list, limit) => {
     let last;
-    for (const model of models) {
-      const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
-      });
-      if (r.ok) { const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join(""); if (t) return globalThis.GP_PARSE(t); continue; }
-      last = r.status; console.error("Gemini", model, r.status, (await r.text()).slice(0, 400)); // busy, over its limit or retired: try the next model
+    for (let round = 0; round < 3; round++) {
+      for (const model of list) {
+        if (left() < 8000) break;
+        const body = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } } };
+        try {
+          const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST", signal: AbortSignal.timeout(Math.min(limit, left())), headers: { "x-goog-api-key": key, "content-type": "application/json" }, body: JSON.stringify(body)
+          });
+          if (r.ok) {
+            const t = ((await r.json()).candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+            const out = globalThis.GP_PARSE(t); log(model, "answered"); return out;
+          }
+          last = r.status; log(model, r.status, (await r.text()).slice(0, 300));
+        } catch (e) { log(model, e.name, String(e.message).slice(0, 120)); } // too slow, or an unreadable answer
+      }
+      if (left() < 20000) break;
+      await new Promise((ok) => setTimeout(ok, pause * (round + 1)));
     }
-    throw new Error(last === 429 ? "The free research limit is reached for now. Please try again later." : "The research agent is unavailable right now. Please try again in a minute.");
+    throw new Error(last === 429 ? "The free research limit is reached for now. Please try again later." : "Google's free AI models are very busy right now. Please try again in a few minutes. The ready guides still work.");
   };
-  const plan = await ask(globalThis.GP_PAGES(app));
+  const plan = await ask(globalThis.GP_PAGES(app), [...models].reverse(), 25e3); // a small fast model is enough here
   if (plan.error) throw new Error(String(plan.error).slice(0, 200));
   const seen = new Set(), pages = [], links = new Map();
   const read = async (list) => { for (const p of await Promise.all(list.filter((u) => typeof u === "string" && !seen.has(u) && seen.add(u)).map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) { seen.add(p.url); if (!p.thin && !pages.some((x) => x.url === p.url)) pages.push(p); for (const l of p.links) if (l.s > 2) links.set(l.url, Math.max(l.s, links.get(l.url) || 0)); } };
@@ -79,10 +91,11 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   await read((plan.urls || []).slice(0, 12));
   await read(best(8));
   await read(best(4));
+  log("read", pages.length, "pages");
   if (!pages.length) throw new Error("Needstore could not open this provider's documentation, so it did not write a guide. Try the app's website address.");
-  const top = pages.sort((a, b) => score(b.url + " " + b.title) - score(a.url + " " + a.title)).slice(0, 12);
-  const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 14000)}`).join("\n\n");
-  return globalThis.GP_CHECK(await ask(globalThis.GP_PROMPT(app, notes)), top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
+  const top = pages.sort((a, b) => score(b.url + " " + b.title) - score(a.url + " " + a.title)).slice(0, 9);
+  const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
+  return globalThis.GP_CHECK(await ask(globalThis.GP_PROMPT(app, notes), models, 80e3), top.map((p) => p.url), today || new Date().toISOString().slice(0, 10));
 }
 
 export default async function handler(req, res) {
