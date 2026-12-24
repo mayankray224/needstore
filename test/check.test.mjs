@@ -60,14 +60,14 @@ test("out-of-date links still lead to the right pages through a split index", as
   let asked = 0, prompt = "";
   const txt = (b) => new Response(b, { headers: { "content-type": "text/plain" } });
   const files = {
-    "https://developers.demo.com/llms.txt": "- [Distribution](https://developers.demo.com/docs/distribute/llms.txt): 4 pages. Publish and review.\n- [Server OAuth](https://developers.demo.com/docs/internal-apps/llms.txt): 5 pages.",
+    "https://developers.demo.com/llms.txt": "- [Distribution](https://developers.demo.com/docs/distribute/llms.txt): 4 pages. Publish and review.\n- [Server OAuth](https://developers.demo.com/docs/internal-apps/llms.txt): 5 pages.\n- [Preview](https://developers.demo.com/intl/en/preview): See it.",
     "https://developers.demo.com/docs/distribute/llms.txt": "- [App review process](https://developers.demo.com/docs/distribute/app-review/): How review works."
   };
   const fetchFn = async (u, o) => {
     if (u.includes("generativelanguage")) { if (++asked === 1) return say({ site: "demo.com", urls: ["https://old.demo.com/docs/oauth"] }); prompt = JSON.parse(o.body).contents[0].parts[0].text; return say(base); }
     if (files[u]) return txt(files[u]);
     if (u.endsWith("/app-review/")) return page("App review");
-    assert.ok(!u.includes("internal-apps")); return new Response("no", { status: 404 });
+    assert.ok(!u.includes("internal-apps") && !u.includes("/preview")); return new Response("no", { status: 404 });
   };
   await generateGemini("Demo", { key: "x", fetchFn, lookupFn, pause: 1, today: "2026-12-24" });
   assert.ok(prompt.includes("URL: https://developers.demo.com/docs/distribute/app-review/")); assert.ok(!prompt.includes("URL: https://developers.demo.com/llms.txt"));
