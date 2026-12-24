@@ -32,10 +32,10 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
 // Free route. The model names the provider's likely documentation pages, this code opens and reads them,
 // and the model writes the guide only from what was read. A page that did not load can never be a source.
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
+const WORDS = [/oauth/i, /review|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /install|unlisted|manage.?apps?\b|app.?config|test.?users?/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
 const AVOID = /legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
 const words = (t) => decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[-_/.]+/g, " ");
-const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? (i < 3 ? 3 : 1) : 0), 0) - (AVOID.test(t) ? 5 : 0);
+const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? [3, 3, 3, 2][i] || 1 : 0), 0) - (AVOID.test(t) ? 5 : 0);
 // A guide needs both kinds of page: how to get approved, and how to create the app.
 const APPROVAL = /review|verif|approv|publish|submi|distribut|marketplace|listing|polic|guideline|checklist/i;
 const pageKey = (u) => u.replace(/[?#].*$/, "").replace(/(\/index)?\.(md|html?)$/, "").replace(/\/$/, "");
@@ -121,7 +121,7 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   const plan = await ask(globalThis.GP_PAGES(app), [...models].reverse(), 20e3, 5000);
   if (plan.error) throw new Error(String(plan.error).slice(0, 200));
   const seen = new Set(), pages = [], links = new Map();
-  const keep = (l) => { const k = pageKey(l.url), old = links.get(k); if (l.s > 2 && (!old || l.s > old.s)) links.set(k, l); };
+  const keep = (l) => { const k = pageKey(l.url), old = links.get(k); if (l.s > 0 && (!old || l.s > old.s)) links.set(k, l); };
   const read = async (list) => {
     const fresh = list.filter((u) => typeof u === "string" && !seen.has(pageKey(u)) && seen.add(pageKey(u)));
     for (const p of await Promise.all(fresh.map((u) => openPage(u, fetchFn, lookupFn).catch(() => null)))) if (p) {
@@ -144,7 +144,7 @@ export async function generateGemini(app, { key, models = MODELS, fetchFn = fetc
   if (!pages.length) throw new Error("Needstore could not open this provider's documentation, so it did not write a guide. Try the app's website address.");
   const rank = (p) => Math.max(links.get(pageKey(p.url))?.s || 0, score(words(new URL(p.url).pathname) + " " + p.title));
   const isApproval = (p) => APPROVAL.test(words(new URL(p.url).pathname) + " " + p.title), sorted = pages.sort((a, b) => rank(b) - rank(a));
-  const chosen = new Set([...sorted.filter(isApproval).slice(0, 6), ...sorted.filter((p) => !isApproval(p)).slice(0, 4)]), top = [...chosen, ...sorted.filter((p) => !chosen.has(p))].slice(0, 10);
+  const chosen = new Set([...sorted.filter(isApproval).slice(0, 6), ...sorted.filter((p) => !isApproval(p)).slice(0, 6)]), top = [...chosen, ...sorted.filter((p) => !chosen.has(p))].slice(0, 12);
   log("sent to the writer", top.map((p) => p.url).join(" ").slice(0, 1200));
   const notes = "Needstore opened these pages just now. No other page was read. If they do not answer something, list it in unknown.\n\n" + top.map((p, i) => `SOURCE ${i + 1}\nURL: ${p.url}\nTITLE: ${p.title}\nTEXT: ${p.text.slice(0, 9000)}`).join("\n\n");
   const raw = await ask(globalThis.GP_PROMPT(app, notes), models, 90e3, 20e3);
