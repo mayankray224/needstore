@@ -33,7 +33,7 @@ export async function generate(app, { key, model = "claude-sonnet-5-6", fetchFn 
 // and the model writes the guide only from what was read. A page that did not load can never be a source.
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const WORDS = [/oauth/i, /\breview|verif|approv/i, /publish|submi|distribut|marketplace|listing|production/i, /\binstall|unlisted|manage.?apps?\b|app.?config|test.?users?/i, /scope|permission|access/i, /polic|guideline|requirement|checklist/i, /create|register|quickstart|getting.?started/i];
-const AVOID = /\bintl\b|\bevents?\b|unfurl|\bagents?\b|\bthemes?\b|sandbox|legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
+const AVOID = /\blegal\b|privacy.policy|\btrust\b|\bintl\b|\bevents?\b|unfurl|\bagents?\b|\bthemes?\b|sandbox|legacy|deprecated|ratings|\bstatus\b|internal|server.to.server|changelog|release.?note|blog|\bnews|\bsdks?\b|webhook|\b(ja|jp|de|fr|es|zh|ko|pt|it|ru)([- ](jp|br|cn|tw|de|fr|es|mx))?\b|careers|\bapi reference|\bmethods?\b/i;
 const words = (t) => decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "")).replace(/[-_/.]+/g, " ");
 const score = (t) => WORDS.reduce((n, w, i) => n + (w.test(t) ? [3, 3, 3, 2][i] || 1 : 0), 0) - (AVOID.test(t) ? 5 : 0);
 // A guide needs both kinds of page: how to get approved, and how to create the app.
