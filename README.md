@@ -34,7 +34,7 @@ To deploy on Vercel, import the repository, choose the preset "Other", add the k
 ## How the agent works
 
 1. The model names the provider's likely documentation pages.
-2. Code opens those pages, then follows the most useful links on them, such as app review and publishing. The model gets up to 12 of them. Pages that do not exist are dropped.
+2. Code opens those pages, then follows the most useful links on them, such as app review and publishing. The model gets up to 9 of them. Pages that do not exist are dropped.
 3. The model writes a structured guide using only the text that was read. If no page can be read, no guide is written.
 4. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
 
@@ -63,6 +63,7 @@ Live test on 23 December 2026, using Claude with web search: an app outside the 
 - Work hours are estimates. Apply-by dates assume 6 focused hours a day.
 - Business days are Monday to Friday. Public holidays are not removed.
 - The label check proves that a source exists and where it is hosted. It does not prove that the source says exactly what the claim says.
+- Google's free models are often busy. Needstore tries four models up to three times, then asks the visitor to try again. The ready guides always work.
 - The free route reads only the provider's own pages, so it misses waits reported by other developers. It cannot read pages that need JavaScript or a login.
 - `officialDomains` is named by the model, so a wrong domain could pass as official.
 - A shared link carries the whole guide inside it. Someone could edit one, so generated guides always say that nobody has reviewed them.
