@@ -34,9 +34,10 @@ To deploy on Vercel, import the repository, choose the preset "Other", add the k
 ## How the agent works
 
 1. The model names the provider's likely documentation pages.
-2. Code opens those pages, then follows the most useful links on them, such as app review and publishing. The model gets up to 9 of them. Pages that do not exist are dropped.
+2. Code opens those pages and the site's own index (`llms.txt` or `sitemap.xml`), then reads the most useful pages it lists, such as app review and publishing. The model gets up to 9 of them. Pages that do not exist are dropped.
 3. The model writes a structured guide using only the text that was read. If no page can be read, no guide is written.
-4. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
+4. At least one path must cover outside customers. An early test described Zoom's internal app type, which needs no review, and would have misled a PM. If customer approval is missing, the guide now says so at the top.
+5. Code checks every claim (`GP_CHECK` in `prompt.js`). If a cited page was not read, the claim becomes "Not confirmed". If an "official" link is not on the provider's domain, it becomes "Third-party source". The guide shows how many labels were lowered.
 
 With an Anthropic key, steps 1 and 2 use web search instead, which also finds third-party reports.
 
